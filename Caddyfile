@@ -1,0 +1,31 @@
+# Public gateway for Coolify — one domain for UI + API.
+# MinIO stays internal (not proxied).
+
+{
+	# Large PDF uploads (matches API 200MB default + overhead)
+	servers {
+		max_header_size 1MB
+	}
+}
+
+:80 {
+	encode gzip
+
+	handle /api* {
+		reverse_proxy api:8000 {
+			transport http {
+				read_timeout 10m
+				write_timeout 10m
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000 {
+			transport http {
+				read_timeout 10m
+				write_timeout 10m
+			}
+		}
+	}
+}

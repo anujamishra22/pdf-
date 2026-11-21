@@ -1,0 +1,10 @@
+{
+  "name": "pdf-master",
+  "private": true,
+  "scripts": {
+    "dev:web": "npm --prefix apps/web run dev",
+    "dev:api": "apps/api/.venv/Scripts/uvicorn app.main:app --reload --port 8000 --app-dir apps/api",
+    "build:web": "npm --prefix apps/web run build",
+    "docker:api": "docker compose up --build"
+  }
+}

@@ -1,0 +1,11 @@
+.venv
+__pycache__
+*.pyc
+tmp
+.git
+.gitignore
+*.md
+.env*
+!.env.example
+.dockerignore
+Dockerfile

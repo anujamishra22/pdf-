@@ -1,0 +1,104 @@
+# PDF Master — Coolify Docker Compose stack
+# Public: assign your domain to `gateway` as https://your-domain:80
+# Private: web, api, minio (no domains)
+
+services:
+  gateway:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    # Coolify: Domains → https://your-domain.com:80  (port = container listen port)
+    expose:
+      - "80"
+    environment:
+      # Coolify magic URL (optional; appears after you set a domain in the UI)
+      SERVICE_URL_GATEWAY_80: ${SERVICE_URL_GATEWAY_80:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - web
+      - api
+    networks:
+      - pdfnet
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        # Same-origin /api via gateway — leave empty on Coolify
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+    networks:
+      - pdfnet
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      # Include your Coolify HTTPS origin, e.g. https://pdf.example.com
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:3000,http://localhost:3080}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-200}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET:-pdf-master-jobs}
+      MINIO_SECURE: "false"
+      MINIO_ENABLED: "true"
+    volumes:
+      - api_tmp:/app/tmp
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - pdfnet
+
+  minio:
+    image: cleanstart/minio:latest
+    user: root
+    command: server /data --address ":9000" --console-address ":9001"
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    # Never assign a Coolify domain to minio
+    expose:
+      - "9000"
+      - "9001"
+    networks:
+      - pdfnet
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q -O /dev/null http://127.0.0.1:9000/minio/health/live || exit 1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+networks:
+  pdfnet:
+    driver: bridge
+
+volumes:
+  api_tmp:
+  minio_data:
