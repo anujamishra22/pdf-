@@ -43,19 +43,6 @@ export async function renderPageThumbnail(
   return canvas.toDataURL("image/jpeg", 0.72);
 }
 
-export async function extractText(pdf: PDFDocumentProxy): Promise<string> {
-  const parts: string[] = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const content = await page.getTextContent();
-    const line = content.items
-      .map((item) => ("str" in item ? item.str : ""))
-      .join(" ");
-    parts.push(line);
-  }
-  return parts.join("\n");
-}
-
 export async function renderPageToJpeg(
   pdf: PDFDocumentProxy,
   pageNumber: number,

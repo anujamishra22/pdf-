@@ -3,12 +3,10 @@ import {
   StandardFonts,
   rgb,
   degrees,
-  type PDFFont,
-  type PDFPage,
 } from "pdf-lib";
 import JSZip from "jszip";
 import { fileToBytes } from "@/lib/download";
-import { extractText, loadPdf, renderPageToJpeg } from "@/lib/pdf/pdfjs";
+import { loadPdf, renderPageToJpeg } from "@/lib/pdf/pdfjs";
 
 export async function mergePdfs(files: File[]): Promise<Uint8Array> {
   const out = await PDFDocument.create();
@@ -151,95 +149,6 @@ export async function pdfToJpgZip(file: File): Promise<Blob> {
     zip.file(`page-${i}.jpg`, blob);
   }
   return zip.generateAsync({ type: "blob" });
-}
-
-export async function addTextAndImage(
-  file: File,
-  opts: {
-    text?: string;
-    textX?: number;
-    textY?: number;
-    fontSize?: number;
-    imageFile?: File | null;
-    imageX?: number;
-    imageY?: number;
-    imageWidth?: number;
-    pageIndex?: number;
-  },
-): Promise<Uint8Array> {
-  const bytes = await fileToBytes(file);
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-  const pageIndex = opts.pageIndex ?? 0;
-  const page = doc.getPage(pageIndex);
-  if (opts.text) {
-    const font = await doc.embedFont(StandardFonts.Helvetica);
-    page.drawText(opts.text, {
-      x: opts.textX ?? 50,
-      y: opts.textY ?? 50,
-      size: opts.fontSize ?? 14,
-      font,
-      color: rgb(0.1, 0.1, 0.1),
-    });
-  }
-  if (opts.imageFile) {
-    const imgBytes = await fileToBytes(opts.imageFile);
-    const isPng =
-      opts.imageFile.type === "image/png" ||
-      opts.imageFile.name.toLowerCase().endsWith(".png");
-    const image = isPng ? await doc.embedPng(imgBytes) : await doc.embedJpg(imgBytes);
-    const width = opts.imageWidth ?? Math.min(200, image.width);
-    const height = (image.height / image.width) * width;
-    page.drawImage(image, {
-      x: opts.imageX ?? 50,
-      y: opts.imageY ?? 100,
-      width,
-      height,
-    });
-  }
-  return doc.save();
-}
-
-function drawFieldLabel(page: PDFPage, font: PDFFont, label: string, x: number, y: number) {
-  page.drawText(label, { x, y: y + 18, size: 10, font, color: rgb(0.2, 0.2, 0.2) });
-}
-
-export async function createFormFields(
-  file: File,
-  fields: { name: string; type: "text" | "checkbox"; x: number; y: number; width?: number; height?: number; pageIndex?: number }[],
-): Promise<Uint8Array> {
-  const bytes = await fileToBytes(file);
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-  const form = doc.getForm();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  for (const field of fields) {
-    const page = doc.getPage(field.pageIndex ?? 0);
-    drawFieldLabel(page, font, field.name, field.x, field.y);
-    if (field.type === "text") {
-      const tf = form.createTextField(field.name);
-      tf.addToPage(page, {
-        x: field.x,
-        y: field.y,
-        width: field.width ?? 200,
-        height: field.height ?? 24,
-      });
-    } else {
-      const cb = form.createCheckBox(field.name);
-      cb.addToPage(page, {
-        x: field.x,
-        y: field.y,
-        width: field.width ?? 16,
-        height: field.height ?? 16,
-      });
-    }
-  }
-  return doc.save();
-}
-
-export async function comparePdfText(fileA: File, fileB: File): Promise<{ a: string; b: string }> {
-  const [bytesA, bytesB] = await Promise.all([fileToBytes(fileA), fileToBytes(fileB)]);
-  const [pdfA, pdfB] = await Promise.all([loadPdf(bytesA), loadPdf(bytesB)]);
-  const [a, b] = await Promise.all([extractText(pdfA), extractText(pdfB)]);
-  return { a, b };
 }
 
 export async function zipPdfParts(

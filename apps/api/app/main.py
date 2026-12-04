@@ -71,6 +71,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Needed so the browser can read download names on cross-origin fetches
+    expose_headers=["Content-Disposition", "Content-Type"],
 )
 
 app.include_router(compress.router, prefix="/api")

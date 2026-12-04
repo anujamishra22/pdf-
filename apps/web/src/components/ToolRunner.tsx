@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import * as Diff from "diff";
 import { FileDrop } from "@/components/FileDrop";
 import { PageThumbnails } from "@/components/PageThumbnails";
 import { ResultPreview } from "@/components/ResultPreview";
@@ -10,10 +9,7 @@ import { postFileJob } from "@/lib/api";
 import { pdfBlob } from "@/lib/download";
 import {
   addPageNumbers,
-  addTextAndImage,
   addWatermark,
-  comparePdfText,
-  createFormFields,
   deletePages,
   extractPages,
   imagesToPdf,
@@ -47,13 +43,8 @@ export function ToolRunner({ tool }: Props) {
   const [pagePosition, setPagePosition] = useState<"bottom-center" | "bottom-right" | "top-center">(
     "bottom-center",
   );
-  const [overlayText, setOverlayText] = useState("");
-  const [imageFile, setImageFile] = useState<File | null>(null);
   const [password, setPassword] = useState("");
   const [quality, setQuality] = useState("ebook");
-  const [fieldName, setFieldName] = useState("full_name");
-  const [fieldType, setFieldType] = useState<"text" | "checkbox">("text");
-  const [diffHtml, setDiffHtml] = useState<string | null>(null);
 
   const primary = files[0] ?? null;
   const needsPages = ["extract", "delete-pages", "rearrange"].includes(tool.slug);
@@ -87,7 +78,6 @@ export function ToolRunner({ tool }: Props) {
     setBusy(true);
     setError(null);
     setMessage(null);
-    setDiffHtml(null);
     setResult(null);
     try {
       switch (tool.slug) {
@@ -157,46 +147,6 @@ export function ToolRunner({ tool }: Props) {
           if (!primary) throw new Error("Choose a PDF");
           const zip = await pdfToJpgZip(primary);
           showResult(zip, "pages-jpg.zip");
-          break;
-        }
-        case "add-content": {
-          if (!primary) throw new Error("Choose a PDF");
-          if (!overlayText && !imageFile) throw new Error("Add text and/or an image");
-          const bytes = await addTextAndImage(primary, {
-            text: overlayText || undefined,
-            imageFile,
-            textX: 50,
-            textY: 60,
-            imageX: 50,
-            imageY: 100,
-          });
-          showResult(pdfBlob(bytes), "annotated.pdf");
-          break;
-        }
-        case "forms": {
-          if (!primary) throw new Error("Choose a PDF");
-          const bytes = await createFormFields(primary, [
-            { name: fieldName || "field_1", type: fieldType, x: 72, y: 700 },
-          ]);
-          showResult(pdfBlob(bytes), "form.pdf");
-          break;
-        }
-        case "compare": {
-          if (files.length < 2) throw new Error("Upload two PDFs to compare");
-          const { a, b } = await comparePdfText(files[0], files[1]);
-          const parts = Diff.diffLines(a, b);
-          const html = parts
-            .map((part) => {
-              const cls = part.added
-                ? "bg-emerald-100 text-emerald-900"
-                : part.removed
-                  ? "bg-rose-100 text-rose-900"
-                  : "text-[var(--ink)]";
-              return `<span class="${cls}">${escapeHtml(part.value)}</span>`;
-            })
-            .join("");
-          setDiffHtml(html);
-          setMessage("Comparison ready below.");
           break;
         }
         case "compress": {
@@ -274,13 +224,12 @@ export function ToolRunner({ tool }: Props) {
     <ToolShell tool={tool} sidebar={sidebar}>
       <FileDrop
         accept={tool.accept}
-        multiple={Boolean(tool.multiple) || tool.slug === "compare"}
+        multiple={Boolean(tool.multiple)}
         files={files}
         onChange={(next) => {
           setFiles(next);
           setSelected([]);
           setOrder([]);
-          setDiffHtml(null);
           setResult(null);
           setMessage(null);
         }}
@@ -339,53 +288,6 @@ export function ToolRunner({ tool }: Props) {
         </label>
       )}
 
-      {tool.slug === "add-content" && (
-        <div className="space-y-3">
-          <label className="block text-sm">
-            <span className="font-medium text-[var(--ink)]">Text overlay</span>
-            <input
-              className="field mt-1"
-              value={overlayText}
-              onChange={(e) => setOverlayText(e.target.value)}
-              placeholder="Hello from PDF Master"
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="font-medium text-[var(--ink)]">Image overlay (optional)</span>
-            <input
-              className="field mt-1"
-              type="file"
-              accept="image/png,image/jpeg"
-              onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
-            />
-          </label>
-        </div>
-      )}
-
-      {tool.slug === "forms" && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm">
-            <span className="font-medium text-[var(--ink)]">Field name</span>
-            <input
-              className="field mt-1"
-              value={fieldName}
-              onChange={(e) => setFieldName(e.target.value)}
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="font-medium text-[var(--ink)]">Field type</span>
-            <select
-              className="field mt-1"
-              value={fieldType}
-              onChange={(e) => setFieldType(e.target.value as "text" | "checkbox")}
-            >
-              <option value="text">Text</option>
-              <option value="checkbox">Checkbox</option>
-            </select>
-          </label>
-        </div>
-      )}
-
       {(tool.slug === "protect" || tool.slug === "unlock") && (
         <label className="block text-sm">
           <span className="font-medium text-[var(--ink)]">Password</span>
@@ -401,12 +303,12 @@ export function ToolRunner({ tool }: Props) {
 
       {tool.slug === "compress" && (
         <label className="block text-sm">
-          <span className="font-medium text-[var(--ink)]">Quality</span>
+          <span className="font-medium text-[var(--ink)]">File size</span>
           <select className="field mt-1" value={quality} onChange={(e) => setQuality(e.target.value)}>
-            <option value="screen">Screen (smallest)</option>
-            <option value="ebook">Ebook (balanced)</option>
-            <option value="printer">Printer</option>
-            <option value="prepress">Prepress (largest)</option>
+            <option value="screen">Smallest file (lower quality)</option>
+            <option value="ebook">Balanced (recommended)</option>
+            <option value="printer">High quality</option>
+            <option value="prepress">Best quality (largest file)</option>
           </select>
         </label>
       )}
@@ -437,18 +339,24 @@ export function ToolRunner({ tool }: Props) {
         </div>
       )}
 
-      {diffHtml && (
-        <pre
-          className="max-h-96 overflow-auto whitespace-pre-wrap rounded-xl border border-[var(--line)] bg-white p-4 text-xs leading-relaxed"
-          dangerouslySetInnerHTML={{ __html: diffHtml }}
-        />
-      )}
-
       {error && <p className="text-sm text-red-700">{error}</p>}
       {message && <p className="text-sm text-emerald-800">{message}</p>}
 
-      <button type="button" className="btn-primary" disabled={busy || files.length === 0} onClick={run}>
-        {busy ? "Working…" : `Run ${tool.name}`}
+      <button
+        type="button"
+        className="btn-primary"
+        disabled={
+          busy ||
+          files.length === 0 ||
+          (tool.slug === "rearrange" && order.length === 0)
+        }
+        onClick={run}
+      >
+        {busy
+          ? "Working…"
+          : tool.slug === "rearrange" && files.length > 0 && order.length === 0
+            ? "Loading pages…"
+            : `Run ${tool.name}`}
       </button>
 
       {result && (
@@ -463,12 +371,4 @@ export function ToolRunner({ tool }: Props) {
       )}
     </ToolShell>
   );
-}
-
-function escapeHtml(s: string) {
-  return s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 }

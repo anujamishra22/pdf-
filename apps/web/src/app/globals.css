@@ -79,6 +79,11 @@ body {
   box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
 }
 
+.field-search {
+  padding-left: 2.75rem;
+  padding-right: 4.25rem;
+}
+
 .btn-primary {
   display: inline-flex;
   align-items: center;

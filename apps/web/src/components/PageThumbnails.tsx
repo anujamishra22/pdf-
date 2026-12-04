@@ -37,18 +37,19 @@ export function PageThumbnails({
         setPages([]);
         return;
       }
+      setPages([]);
+      setError(null);
       try {
-        setError(null);
         const bytes = await fileToBytes(file);
         const pdf = await loadPdf(bytes);
         const items: PageItem[] = [];
         for (let i = 1; i <= pdf.numPages; i++) {
           const url = await renderPageThumbnail(pdf, i);
+          if (cancelled) return;
           items.push({ index: i - 1, url });
         }
         if (!cancelled) {
           setPages(items);
-          onOrderChange?.(items.map((p) => p.index));
         }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to render pages");
@@ -58,8 +59,16 @@ export function PageThumbnails({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file]);
+
+  // Keep parent `order` in sync whenever thumbnails are ready.
+  // Display already falls back to natural order, but Run uses parent state —
+  // without this, rearrange can show all pages yet still say "Wait for pages to load".
+  useEffect(() => {
+    if (pages.length === 0 || !onOrderChange) return;
+    if (order && order.length === pages.length) return;
+    onOrderChange(pages.map((p) => p.index));
+  }, [pages, order, onOrderChange]);
 
   const displayOrder = order && order.length === pages.length ? order : pages.map((p) => p.index);
   const byIndex = new Map(pages.map((p) => [p.index, p]));

@@ -1,8 +1,4 @@
-import Link from "next/link";
-import { ToolIcon } from "@/components/ToolIcon";
-import { CATEGORIES, TOOLS, type ToolDef } from "@/lib/tools";
-
-const order: ToolDef["category"][] = ["pages", "annotate", "convert", "secure", "advanced"];
+import { ToolsCatalog } from "@/components/ToolsCatalog";
 
 export default function HomePage() {
   return (
@@ -28,36 +24,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="tools" className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
-        {order.map((cat) => {
-          const items = TOOLS.filter((t) => t.category === cat);
-          return (
-            <div key={cat} className="mb-10">
-              <h2 className="font-display text-2xl text-[var(--ink)]">{CATEGORIES[cat]}</h2>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {items.map((tool) => (
-                  <Link key={tool.slug} href={`/tools/${tool.slug}`} className="tool-card">
-                    <div className="flex items-start gap-3">
-                      <span className="tool-icon" aria-hidden>
-                        <ToolIcon slug={tool.slug} className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-3">
-                          <h3 className="font-semibold text-[var(--ink)]">{tool.name}</h3>
-                          <span className="shrink-0 rounded-full bg-[var(--wash)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-                            {tool.kind}
-                          </span>
-                        </div>
-                        <p className="mt-2 text-sm text-[var(--muted)]">{tool.description}</p>
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </section>
+      <ToolsCatalog />
     </div>
   );
 }

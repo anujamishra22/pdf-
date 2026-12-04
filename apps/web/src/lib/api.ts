@@ -28,10 +28,18 @@ export async function postFileJob(
   path: string,
   form: FormData,
 ): Promise<{ blob: Blob; filename: string }> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    method: "POST",
-    body: form,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      body: form,
+    });
+  } catch {
+    throw new ApiError(
+      "Cannot reach the API. Start Docker Desktop, then run: docker compose -f docker-compose.yml -f docker-compose.local.yml up --build",
+      0,
+    );
+  }
 
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
@@ -42,16 +50,49 @@ export async function postFileJob(
         detail = JSON.stringify(detail);
       }
     } catch {
-      /* ignore */
+      if (res.status === 409) {
+        detail =
+          "API unreachable (got 409 from Next.js). Start the FastAPI/Docker stack, then retry.";
+      } else if (res.status === 500) {
+        detail =
+          "API error (500). If Docker isn’t running, start it and bring the compose stack up, then retry.";
+      } else if (res.status === 502 || res.status === 503 || res.status === 504) {
+        detail = "API is down or starting up. Check Docker / uvicorn, then retry.";
+      }
     }
     throw new ApiError(detail, res.status);
   }
 
   const blob = await res.blob();
+  return { blob, filename: filenameFromResponse(res, path) };
+}
+
+function filenameFromResponse(res: Response, path: string): string {
   const disposition = res.headers.get("content-disposition") || "";
-  const match = /filename="?([^"]+)"?/i.exec(disposition);
-  const filename = match?.[1] || "download.bin";
-  return { blob, filename };
+  const utf8 = /filename\*=(?:UTF-8''|utf-8'')([^;]+)/i.exec(disposition);
+  if (utf8?.[1]) {
+    try {
+      return decodeURIComponent(utf8[1].trim().replace(/^"|"$/g, ""));
+    } catch {
+      /* fall through */
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(disposition);
+  if (plain?.[1]) return plain[1].trim();
+
+  const type = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const byType: Record<string, string> = {
+    "application/pdf": "download.pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "download.docx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "download.xlsx",
+    "application/zip": "download.zip",
+  };
+  if (byType[type]) return byType[type];
+
+  if (/word-to-pdf|compress|repair|protect|unlock/i.test(path)) return "download.pdf";
+  if (/pdf-to-word/i.test(path)) return "download.docx";
+  if (/pdf-to-excel/i.test(path)) return "download.xlsx";
+  return "download.bin";
 }
 
 export { API_BASE };
