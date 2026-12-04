@@ -11,6 +11,8 @@ from fastapi import HTTPException
 
 logger = logging.getLogger(__name__)
 
+_EXPORT_TIMEOUT = 180.0
+
 
 def _pdf_to_docx_sync(input_path: Path, output_path: Path) -> Path:
     try:
@@ -18,7 +20,7 @@ def _pdf_to_docx_sync(input_path: Path, output_path: Path) -> Path:
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
-            detail="pdf2docx is not installed on the server",
+            detail="PDF to Word converter is not installed on the server",
         ) from exc
 
     try:
@@ -27,8 +29,11 @@ def _pdf_to_docx_sync(input_path: Path, output_path: Path) -> Path:
             converter.convert(str(output_path))
         finally:
             converter.close()
+    except HTTPException:
+        raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"PDF to Word failed: {exc}") from exc
+        logger.exception("PDF to Word failed: %s", exc)
+        raise HTTPException(status_code=500, detail="PDF to Word failed") from exc
 
     if not output_path.exists() or output_path.stat().st_size == 0:
         raise HTTPException(status_code=500, detail="PDF to Word produced no output file")
@@ -36,7 +41,6 @@ def _pdf_to_docx_sync(input_path: Path, output_path: Path) -> Path:
 
 
 def _split_row(line: str) -> list[str]:
-    # Prefer tab-separated, then multi-space columns, else single cell
     if "\t" in line:
         return [c.strip() for c in line.split("\t")]
     parts = re.split(r"\s{2,}", line.strip())
@@ -50,13 +54,12 @@ def _pdf_to_xlsx_sync(input_path: Path, output_path: Path) -> Path:
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
-            detail="openpyxl/pypdf is not installed on the server",
+            detail="PDF to Excel converter is not installed on the server",
         ) from exc
 
     try:
         reader = PdfReader(str(input_path))
         workbook = Workbook()
-        # Remove default sheet; rebuild per page
         default = workbook.active
         workbook.remove(default)
 
@@ -78,7 +81,8 @@ def _pdf_to_xlsx_sync(input_path: Path, output_path: Path) -> Path:
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"PDF to Excel failed: {exc}") from exc
+        logger.exception("PDF to Excel failed: %s", exc)
+        raise HTTPException(status_code=500, detail="PDF to Excel failed") from exc
 
     if not output_path.exists() or output_path.stat().st_size == 0:
         raise HTTPException(status_code=500, detail="PDF to Excel produced no output file")
@@ -87,9 +91,21 @@ def _pdf_to_xlsx_sync(input_path: Path, output_path: Path) -> Path:
 
 async def pdf_to_docx(input_path: Path, output_dir: Path) -> Path:
     output_path = output_dir / f"{input_path.stem}.docx"
-    return await asyncio.to_thread(_pdf_to_docx_sync, input_path, output_path)
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(_pdf_to_docx_sync, input_path, output_path),
+            timeout=_EXPORT_TIMEOUT,
+        )
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="PDF to Word timed out") from exc
 
 
 async def pdf_to_xlsx(input_path: Path, output_dir: Path) -> Path:
     output_path = output_dir / f"{input_path.stem}.xlsx"
-    return await asyncio.to_thread(_pdf_to_xlsx_sync, input_path, output_path)
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(_pdf_to_xlsx_sync, input_path, output_path),
+            timeout=_EXPORT_TIMEOUT,
+        )
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="PDF to Excel timed out") from exc

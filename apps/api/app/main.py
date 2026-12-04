@@ -5,18 +5,31 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
+from slowapi.middleware import SlowAPIMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.cleanup import cleanup_loop
 from app.config import settings
+from app.limiter import limiter
 from app.routers import compress, convert, repair, security
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-limiter = Limiter(key_func=get_remote_address, default_limits=[settings.rate_limit])
+
+class OptionalApiKeyMiddleware(BaseHTTPMiddleware):
+    """If API_KEY is set, require matching X-API-Key on /api/* (except health)."""
+
+    async def dispatch(self, request: Request, call_next):
+        key = (settings.api_key or "").strip()
+        path = request.url.path
+        if key and path.startswith("/api/") and path != "/api/health":
+            provided = request.headers.get("X-API-Key", "")
+            if provided != key:
+                return JSONResponse(status_code=401, content={"detail": "Invalid or missing API key"})
+        return await call_next(request)
 
 
 async def _wait_for_minio(retries: int = 30, delay: float = 2.0) -> None:
@@ -64,14 +77,15 @@ app = FastAPI(
 )
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(OptionalApiKeyMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
-    # Needed so the browser can read download names on cross-origin fetches
     expose_headers=["Content-Disposition", "Content-Type"],
 )
 
@@ -82,7 +96,8 @@ app.include_router(convert.router, prefix="/api")
 
 
 @app.get("/api/health")
-async def health():
+@limiter.limit("60/minute")
+async def health(request: Request):
     minio_ok = None
     if settings.minio_enabled:
         from app.services import storage
@@ -94,7 +109,6 @@ async def health():
         "storage": {
             "minio_enabled": settings.minio_enabled,
             "minio_ok": minio_ok,
-            "bucket": settings.minio_bucket if settings.minio_enabled else None,
             "public_access": False,
         },
     }
@@ -105,4 +119,4 @@ async def unhandled(request: Request, exc: Exception):
     if isinstance(exc, HTTPException):
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
     logger.exception("Unhandled error on %s", request.url.path)
-    return JSONResponse(status_code=500, content={"detail": str(exc)})
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})

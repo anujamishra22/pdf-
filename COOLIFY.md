@@ -33,12 +33,17 @@ MINIO_BUCKET=pdf-master-jobs
 CORS_ORIGINS=https://your-domain.example.com
 NEXT_PUBLIC_API_URL=
 MAX_UPLOAD_MB=200
+RATE_LIMIT=30/minute
+UNLOCK_RATE_LIMIT=5/minute
+API_KEY=
 ```
 
 Notes:
 
 - `NEXT_PUBLIC_API_URL` should stay **empty** so the browser calls `/api/...` on the same domain (Caddy proxies to the API).
 - After you know the final HTTPS domain, set `CORS_ORIGINS` to that exact origin (and rebuild/restart if needed).
+- Leave `API_KEY` empty for anonymous browser tools. If set, clients must send `X-API-Key` (not suitable for a public iLovePDF-style UI unless you add a BFF).
+- App-level rate limits are enforced via SlowAPI; `/api/unlock` is capped harder (`UNLOCK_RATE_LIMIT`).
 
 ## 4. Domain / SSL
 
@@ -83,6 +88,9 @@ App: [http://localhost:3080](http://localhost:3080)
 - [ ] `CORS_ORIGINS` limited to your real HTTPS origin
 - [ ] HTTPS enabled on the gateway domain
 - [ ] `.env` not committed (already gitignored)
+- [ ] Deploy `docker-compose.yml` only (not `docker-compose.local.yml`)
+- [ ] Confirm API logs show rate-limit 429s under abuse tests
+- [ ] Confirm jobs disappear from MinIO after download (versioning disabled)
 
 ## Troubleshooting
 

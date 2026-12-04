@@ -1,8 +1,8 @@
 # Public gateway for Coolify — one domain for UI + API.
 # MinIO stays internal (not proxied).
+# Abuse throttling is enforced in FastAPI (slowapi); keep this file stock-Caddy compatible.
 
 {
-	# Large PDF uploads (matches API 200MB default + overhead)
 	servers {
 		max_header_size 1MB
 	}
@@ -11,8 +11,20 @@
 :80 {
 	encode gzip
 
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		-Server
+	}
+
 	handle /api* {
+		request_body {
+			max_size 220MB
+		}
 		reverse_proxy api:8000 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-For {remote_host}
 			transport http {
 				read_timeout 10m
 				write_timeout 10m

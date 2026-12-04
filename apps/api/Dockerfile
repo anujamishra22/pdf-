@@ -11,7 +11,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libreoffice-calc \
     fonts-dejavu \
     curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 pdfmaster \
+    && useradd --system --uid 10001 --gid pdfmaster --home-dir /app --shell /usr/sbin/nologin pdfmaster
 
 WORKDIR /app
 
@@ -20,7 +22,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 
-RUN mkdir -p /app/tmp && chmod 777 /app/tmp
+RUN mkdir -p /app/tmp \
+    && chown -R pdfmaster:pdfmaster /app \
+    && chmod 700 /app/tmp
+
+USER pdfmaster
 
 EXPOSE 8000
 

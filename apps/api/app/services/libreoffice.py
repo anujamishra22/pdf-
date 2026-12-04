@@ -55,10 +55,7 @@ async def convert(input_path: Path, output_dir: Path, target_ext: str) -> Path:
         cwd=output_dir,
     )
     if code != 0:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Conversion failed: {stderr or stdout or 'unknown error'}",
-        )
+        raise HTTPException(status_code=500, detail="Conversion failed")
 
     expected = output_dir / f"{input_path.stem}.{target_ext}"
     if expected.exists() and expected.stat().st_size > 0:
@@ -72,7 +69,4 @@ async def convert(input_path: Path, output_dir: Path, target_ext: str) -> Path:
     if matches:
         return max(matches, key=lambda p: p.stat().st_mtime)
 
-    raise HTTPException(
-        status_code=500,
-        detail=f"Conversion produced no output file ({stderr or stdout or 'no details'})",
-    )
+    raise HTTPException(status_code=500, detail="Conversion produced no output file")

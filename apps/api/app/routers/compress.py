@@ -1,5 +1,6 @@
-from fastapi import APIRouter, BackgroundTasks, File, Form, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 
+from app.limiter import limiter
 from app.services.files import ALLOWED_PDF
 from app.services.ghostscript import compress_pdf
 from app.services.jobs import create_job
@@ -8,7 +9,9 @@ router = APIRouter(prefix="/compress", tags=["compress"])
 
 
 @router.post("")
+@limiter.limit("20/minute")
 async def compress(
+    request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     quality: str = Form("ebook"),

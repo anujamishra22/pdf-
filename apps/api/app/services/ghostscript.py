@@ -39,7 +39,7 @@ async def compress_pdf(input_path: Path, output_path: Path, quality: str = "eboo
         timeout=180,
     )
     if code != 0 or not output_path.exists():
-        raise HTTPException(status_code=500, detail=f"Compression failed: {stderr or 'unknown error'}")
+        raise HTTPException(status_code=500, detail="Compression failed")
     return output_path
 
 
@@ -68,14 +68,11 @@ async def repair_pdf(input_path: Path, output_path: Path) -> Path:
         try:
             qpdf = require_binary("qpdf")
         except ToolMissingError:
-            raise HTTPException(status_code=500, detail=f"Repair failed: {stderr or 'unknown error'}")
+            raise HTTPException(status_code=500, detail="Repair failed")
         code2, _, stderr2 = await run_cmd(
             [qpdf, "--repair", str(input_path), str(output_path)],
             timeout=120,
         )
         if code2 != 0 or not output_path.exists():
-            raise HTTPException(
-                status_code=500,
-                detail=f"Repair failed: {stderr2 or stderr or 'unknown error'}",
-            )
+            raise HTTPException(status_code=500, detail="Repair failed")
     return output_path

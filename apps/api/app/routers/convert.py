@@ -1,5 +1,6 @@
-from fastapi import APIRouter, BackgroundTasks, File, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Request, UploadFile
 
+from app.limiter import limiter
 from app.services.files import ALLOWED_DOC, ALLOWED_PDF
 from app.services.jobs import create_job
 from app.services.libreoffice import convert
@@ -9,7 +10,12 @@ router = APIRouter(prefix="/convert", tags=["convert"])
 
 
 @router.post("/word-to-pdf")
-async def word_to_pdf(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
+@limiter.limit("10/minute")
+async def word_to_pdf(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+):
     job = create_job()
     try:
         src = await job.save_upload(file, allowed_ext=ALLOWED_DOC)
@@ -26,7 +32,12 @@ async def word_to_pdf(background_tasks: BackgroundTasks, file: UploadFile = File
 
 
 @router.post("/pdf-to-word")
-async def pdf_to_word(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
+@limiter.limit("10/minute")
+async def pdf_to_word(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+):
     job = create_job()
     try:
         src = await job.save_upload(file, allowed_ext=ALLOWED_PDF, filename="input.pdf")
@@ -43,7 +54,12 @@ async def pdf_to_word(background_tasks: BackgroundTasks, file: UploadFile = File
 
 
 @router.post("/pdf-to-excel")
-async def pdf_to_excel(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
+@limiter.limit("10/minute")
+async def pdf_to_excel(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+):
     job = create_job()
     try:
         src = await job.save_upload(file, allowed_ext=ALLOWED_PDF, filename="input.pdf")

@@ -1,6 +1,6 @@
 import asyncio
 import shutil
-from pathlib import Path
+from pathlib import Path  # used for timeout labels
 
 
 class ToolMissingError(RuntimeError):
@@ -33,7 +33,9 @@ async def run_cmd(
     except asyncio.TimeoutError:
         proc.kill()
         await proc.communicate()
-        raise RuntimeError(f"Command timed out: {' '.join(args)}") from None
+        # Avoid echoing full argv (may include @secret-files paths)
+        label = Path(args[0]).name if args else "command"
+        raise RuntimeError(f"Command timed out: {label}") from None
     stdout = stdout_b.decode("utf-8", errors="replace")
     stderr = stderr_b.decode("utf-8", errors="replace")
     return proc.returncode or 0, stdout, stderr

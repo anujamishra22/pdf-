@@ -8,14 +8,17 @@ import secrets
 import shutil
 from pathlib import Path
 
+import aiofiles
 from fastapi import HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from app.config import settings
 from app.services import storage
-from app.services.files import guess_content_type
+from app.services.files import guess_content_type, validate_magic
 
 logger = logging.getLogger(__name__)
+
+_CHUNK_SIZE = 1024 * 1024  # 1 MiB
 
 
 class Job:
@@ -23,6 +26,10 @@ class Job:
         self.id = secrets.token_urlsafe(24)
         self.dir = settings.temp_dir / self.id
         self.dir.mkdir(parents=True, exist_ok=True)
+        try:
+            self.dir.chmod(0o700)
+        except OSError:
+            pass
         self.prefix = f"jobs/{self.id}/"
         self._object_keys: list[str] = []
 
@@ -45,22 +52,44 @@ class Job:
                 detail=f"Unsupported file type '{ext}'. Allowed: {sorted(allowed_ext)}",
             )
 
-        data = await upload.read()
-        if len(data) > settings.max_upload_bytes:
-            raise HTTPException(
-                status_code=413,
-                detail=f"File exceeds {settings.max_upload_mb}MB limit",
-            )
-        if len(data) == 0:
+        # Stream to disk with a hard size cap (avoid buffering entire upload in RAM)
+        tmp_name = f"upload-{secrets.token_hex(8)}{ext}"
+        path = self.dir / tmp_name
+        written = 0
+        digest = hashlib.sha256()
+        try:
+            async with aiofiles.open(path, "wb") as out:
+                while True:
+                    chunk = await upload.read(_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > settings.max_upload_bytes:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=f"File exceeds {settings.max_upload_mb}MB limit",
+                        )
+                    digest.update(chunk)
+                    await out.write(chunk)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+
+        if written == 0:
+            path.unlink(missing_ok=True)
             raise HTTPException(status_code=400, detail="Empty file")
 
-        safe_name = filename or f"{hashlib.sha256(data[:4096]).hexdigest()[:16]}{ext}"
-        path = self.dir / safe_name
-        path.write_bytes(data)
+        validate_magic(path, ext)
+
+        safe_name = filename or f"{digest.hexdigest()[:16]}{ext}"
+        final = self.dir / safe_name
+        if final != path:
+            path.replace(final)
+            path = final
 
         if settings.minio_enabled:
             key = self.object_key(safe_name)
-            storage.put_bytes(key, data, content_type=guess_content_type(safe_name))
+            storage.put_file(key, path, content_type=guess_content_type(safe_name))
             self._object_keys.append(key)
 
         return path

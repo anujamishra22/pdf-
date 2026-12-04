@@ -17,10 +17,13 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
     ]
     rate_limit: str = "30/minute"
+    unlock_rate_limit: str = "5/minute"
+    # Optional shared secret for public lockdown; empty = anonymous (rate-limited) access
+    api_key: str | None = None
 
     minio_endpoint: str = "minio:9000"
-    minio_access_key: str = "pdfmaster"
-    minio_secret_key: str = "changeme-minio-secret-key-32chars"
+    minio_access_key: str = ""
+    minio_secret_key: str = ""
     minio_bucket: str = "pdf-master-jobs"
     minio_secure: bool = False
     minio_enabled: bool = True

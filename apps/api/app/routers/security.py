@@ -1,5 +1,6 @@
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
 
+from app.limiter import limiter
 from app.services.files import ALLOWED_PDF
 from app.services.jobs import create_job
 from app.services.qpdf import protect_pdf, unlock_pdf
@@ -8,7 +9,9 @@ router = APIRouter(tags=["security"])
 
 
 @router.post("/protect")
+@limiter.limit("15/minute")
 async def protect(
+    request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     password: str = Form(...),
@@ -33,7 +36,9 @@ async def protect(
 
 
 @router.post("/unlock")
+@limiter.limit("5/minute")
 async def unlock(
+    request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     password: str = Form(...),
